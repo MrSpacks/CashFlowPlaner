@@ -130,3 +130,37 @@ describe("импорт выписки CSV", () => {
     expect(parseCzAmount("12 500 Kč")).toBe(12500);
   });
 });
+
+import { parseCsobStatement, statementHolder } from "@/lib/csobPdf";
+
+describe("PDF-выписка ČSOB", () => {
+  const lines = [
+    "VÝPIS Z ÚČTU",
+    "Období:   1. 12. 2026 - 31. 12. 2026",
+    "Název účtu:   JAN NOVAK",
+    "Datum Označení platby   Název protiúčtu   Identifikace   Částka   Zůstatek",
+    "02.12.   Transakce platební kartou   2729   -1 234,50   8 765,50",
+    "111111   1178   222222",
+    "Místo: LIDL DEKUJEME   Praha 6",
+    "Částka: 1234.5 CZK 30.11.2026",
+    "Československá obchodní banka, a. s., Radlická 333/150",
+    "VÝPIS Z ÚČTU",
+    "Období:   1. 12. 2026 - 31. 12. 2026",
+    "04.12.   Příchozí úhrada okamžitá   ACME s.r.o.   2775   38 600,00   47 365,50",
+    "123456789/2010   777",
+    "Faktura 12",
+    "30.12.   Transakce platební kartou   2884   -1 009,26   46 356,24",
+    "111111   1178   222222",
+    "Místo: RYNEK 33   WROCLAW",
+    "Částka: 180 PLN 28.12.2026",
+  ];
+  it("операции, даты покупки, продавцы и валюта", () => {
+    const r = parseCsobStatement(lines);
+    expect(r).toHaveLength(3);
+    expect(r[0]).toMatchObject({ date: "2026-11-30", amount: -1234.5, merchant: "LIDL DEKUJEME", ref: "csob:2026-12-02:2729" });
+    expect(r[1]).toMatchObject({ amount: 38600, merchant: "ACME s.r.o." });
+    expect(r[1].note).toContain("Faktura 12");
+    expect(r[2].note).toContain("180 PLN");
+    expect(statementHolder(lines)).toBe("JAN NOVAK");
+  });
+});

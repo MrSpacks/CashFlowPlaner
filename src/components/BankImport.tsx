@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { importSpendings } from "@/app/actions";
+import { importSpendings, parseStatementPdf } from "@/app/actions";
 import { guessCategory, merchantKey, parseBankCsv, rowHash, type BankRow } from "@/lib/bankCsv";
 import { CATEGORIES, CATEGORY_ICON, type Category } from "@/lib/categories";
 
@@ -35,19 +35,39 @@ export default function BankImport({
   const [incomeToo, setIncomeToo] = useState(false);
   const [result, setResult] = useState<{ added: number; skipped: number } | null>(null);
   const [pending, start] = useTransition();
+  const [loading, setLoading] = useState(false);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
-    const buf = await f.arrayBuffer();
-    let text = new TextDecoder("utf-8").decode(buf);
-    if (text.includes("\uFFFD")) text = new TextDecoder("windows-1250").decode(buf);
-    const { rows } = parseBankCsv(text);
     setResult(null);
+    setLoading(true);
+    let rows: BankRow[] = [];
+    let holder = "";
+    try {
+      if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
+        const fd = new FormData();
+        fd.append("file", f);
+        const res = await parseStatementPdf(fd);
+        rows = res.rows;
+        holder = res.holder;
+      } else {
+        const buf = await f.arrayBuffer();
+        let text = new TextDecoder("utf-8").decode(buf);
+        if (text.includes("\uFFFD")) text = new TextDecoder("windows-1250").decode(buf);
+        rows = parseBankCsv(text).rows;
+      }
+    } finally {
+      setLoading(false);
+      e.target.value = "";
+    }
+    const self = holder.toLowerCase();
     setItems(
       rows.map((r) => {
         const auto = guessCategory(r, rules);
-        return { ...r, category: auto, auto, on: r.amount < 0, key: merchantKey(r) };
+        // Переводы самому себе и пополнение брокера — не траты: по умолчанию не отмечены.
+        const transfer = (self && r.merchant.toLowerCase() === self) || /trading 212|revolut|xtb|portu|fondee/i.test(r.merchant);
+        return { ...r, category: auto, auto, on: r.amount < 0 && !transfer, key: merchantKey(r) };
       }),
     );
   }
@@ -105,8 +125,8 @@ export default function BankImport({
   return (
     <div className="space-y-3">
       <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white">
-        📄 {labels.pick}
-        <input type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={onFile} />
+        {loading ? "…" : `📄 ${labels.pick}`}
+        <input type="file" accept=".csv,.pdf,text/csv,text/plain,application/pdf" className="hidden" onChange={onFile} />
       </label>
 
       {items && items.length === 0 && <p className="text-sm text-rose-600">{labels.none}</p>}

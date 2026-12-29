@@ -1310,3 +1310,25 @@ export async function importSpendings(rows: ImportRow[], source: string) {
   revalidatePath("/", "layout");
   return { added, skipped: clean.length - added };
 }
+
+/** PDF-выписка ČSOB → операции (разбор на сервере: в PDF нет таблицы, текст собирается по позициям). */
+export async function parseStatementPdf(fd: FormData) {
+  await requireUser();
+  const f = fd.get("file");
+  if (!(f instanceof File) || f.size === 0 || f.size > 8_000_000) return { rows: [], holder: "" };
+  const { getDocumentProxy } = await import("unpdf");
+  const { linesFromItems, parseCsobStatement, statementHolder } = await import("@/lib/csobPdf");
+  const pdf = await getDocumentProxy(new Uint8Array(await f.arrayBuffer()));
+  const lines: string[] = [];
+  for (let p = 1; p <= Math.min(pdf.numPages, 60); p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    lines.push(
+      ...linesFromItems(
+        (tc.items as { str?: string; transform?: number[]; width?: number }[])
+          .filter((i) => typeof i.str === "string" && i.transform)
+          .map((i) => ({ str: i.str!, x: i.transform![4], y: i.transform![5], w: i.width ?? 0 })),
+      ),
+    );
+  }
+  return { rows: parseCsobStatement(lines), holder: statementHolder(lines) };
+}
