@@ -549,9 +549,13 @@ export const spendings = pgTable(
     note: text("note"),
     receipt: bytea("receipt"),
     receiptType: text("receipt_type"),
+    /** Откуда запись: null — вручную, "csob" и т.п. — импорт выписки. */
+    source: text("source"),
+    /** Отпечаток операции из выписки — чтобы повторный импорт не создавал дублей. */
+    importHash: text("import_hash"),
     createdAt: created(),
   },
-  (t) => [index("spendings_owner_date_idx").on(t.ownerId, t.date)],
+  (t) => [index("spendings_owner_date_idx").on(t.ownerId, t.date), uniqueIndex("spendings_owner_hash_idx").on(t.ownerId, t.importHash)],
 );
 
 /** Лимит на месяц по категории. */
@@ -588,3 +592,14 @@ export const dividendHistory = pgTable("dividend_history", {
   ok: boolean("ok").default(true).notNull(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** Запомненная категория для продавца: «lidl» → food. Ставится, когда человек выбирает категорию при импорте. */
+export const categoryRules = pgTable(
+  "category_rules",
+  {
+    ownerId: text("owner_id").notNull(),
+    pattern: text("pattern").notNull(),
+    category: text("category").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ownerId, t.pattern] })],
+);

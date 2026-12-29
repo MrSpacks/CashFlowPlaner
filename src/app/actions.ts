@@ -30,6 +30,7 @@ import {
   personalReminderSends,
   spendings,
   budgets,
+  categoryRules,
   savingsGoals,
   investmentAccounts,
   profiles,
@@ -44,6 +45,7 @@ import { auth, requireUser } from "@/lib/auth";
 import { EVENT_PRIORITIES, EVENT_STATUSES, EVENT_TYPES, getDefaultCalendarId, getEditableEvent } from "@/lib/events";
 import { cleanTimes } from "@/lib/personalReminders";
 import { isCategory } from "@/lib/categories";
+import { merchantKey } from "@/lib/bankCsv";
 import { canUseInvest, encrypt, refreshSnapshot } from "@/lib/invest";
 import { canUseDailyPlan } from "@/lib/dailyPlan";
 import {
@@ -1261,4 +1263,50 @@ export async function deleteGoal(fd: FormData) {
   const user = await requireUser();
   await db.delete(savingsGoals).where(and(eq(savingsGoals.id, str(fd, "id")), eq(savingsGoals.ownerId, user.id)));
   revalidatePath("/", "layout");
+}
+
+// ---------- импорт выписки из банка ----------
+export type ImportRow = { date: string; amount: number; currency: string; category: string; merchant: string; note: string; hash: string; remember: boolean };
+
+/** Импорт списаний из CSV: дубли (тот же отпечаток) пропускаются, выбранные категории запоминаются по продавцу. */
+export async function importSpendings(rows: ImportRow[], source: string) {
+  const user = await requireUser();
+  const clean = rows
+    .slice(0, 2000)
+    .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Number.isFinite(r.amount) && r.amount !== 0 && r.hash);
+  let added = 0;
+  for (let i = 0; i < clean.length; i += 200) {
+    const chunk = clean.slice(i, i + 200);
+    const res = await db
+      .insert(spendings)
+      .values(
+        chunk.map((r) => ({
+          ownerId: user.id,
+          date: r.date,
+          amount: Math.abs(r.amount).toFixed(2),
+          currency: /^[A-Z]{3}$/.test(r.currency) ? r.currency : "CZK",
+          category: isCategory(r.category) ? r.category : "other",
+          note: (r.merchant || r.note).slice(0, 120) || null,
+          source: source.slice(0, 20),
+          importHash: r.hash.slice(0, 300),
+        })),
+      )
+      .onConflictDoNothing({ target: [spendings.ownerId, spendings.importHash] })
+      .returning({ id: spendings.id });
+    added += res.length;
+  }
+  const rules = new Map<string, string>();
+  for (const r of clean) {
+    if (!r.remember || !isCategory(r.category)) continue;
+    const key = merchantKey(r);
+    if (key) rules.set(key, r.category);
+  }
+  for (const [pattern, category] of rules) {
+    await db
+      .insert(categoryRules)
+      .values({ ownerId: user.id, pattern, category })
+      .onConflictDoUpdate({ target: [categoryRules.ownerId, categoryRules.pattern], set: { category } });
+  }
+  revalidatePath("/", "layout");
+  return { added, skipped: clean.length - added };
 }

@@ -99,6 +99,11 @@ export default async function SpendPage({ searchParams }: { searchParams: Promis
           )}
         </Card>
 
+        <Link href="/spend/import" className="cfp-press flex items-center justify-between rounded-2xl bg-white p-4 text-sm font-medium shadow-sm ring-1 ring-slate-200">
+          <span>📄 {t.imp.link}</span>
+          <span className="text-slate-300">›</span>
+        </Link>
+
         <Card>
           <h2 className="mb-3 font-semibold">＋ {t.sp.quick}</h2>
           <OfflineForm action={addSpending} className="space-y-3" kind="spending" savedText={t.of.savedOffline}>

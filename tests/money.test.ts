@@ -93,3 +93,40 @@ describe("дивиденды", () => {
     expect(p).toEqual([{ date: "2026-12-01", amount: 1.1, announced: true }]);
   });
 });
+
+import { guessCategory, merchantKey, parseBankCsv, parseCzAmount, rowHash } from "@/lib/bankCsv";
+
+describe("импорт выписки CSV", () => {
+  const csv = [
+    "Číslo účtu;123456789/0300",
+    "",
+    'datum zaúčtování;částka;měna;zůstatek;číslo účtu protiúčtu;kód banky protiúčtu;název účtu protiúčtu;konstantní symbol;variabilní symbol;specifický symbol;označení operace;ID transakce;zpráva',
+    '02.12.2026;-1 234,50;CZK;10 000,00;;;LIDL DEKUJEME ZA NAKUP;;;;Platba kartou;9001;',
+    '03.12.2026;45 000,00;CZK;55 000,00;111/0100;0100;ZAMESTNAVATEL S.R.O.;;;;Příchozí úhrada;9002;Mzda',
+    '04.12.2026;-389,00;CZK;54 611,00;;;Netflix.com;;;;Platba kartou;9003;',
+  ].join("\r\n");
+  it("находит заголовок, даты, суммы и продавцов", () => {
+    const { rows } = parseBankCsv(csv);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ date: "2026-12-02", amount: -1234.5, currency: "CZK", merchant: "LIDL DEKUJEME ZA NAKUP", ref: "9001" });
+    expect(rows[1].amount).toBe(45000);
+  });
+  it("категории по словам и по запомненным правилам", () => {
+    const { rows } = parseBankCsv(csv);
+    expect(guessCategory(rows[0], {})).toBe("food");
+    expect(guessCategory(rows[2], {})).toBe("fun");
+    expect(guessCategory({ merchant: "Kavarna u Rudy", note: "" }, { "kavarna u": "gifts" })).toBe("gifts");
+    expect(merchantKey({ merchant: "LIDL DEKUJEME ZA NAKUP", note: "" })).toBe("lidl dekujeme");
+  });
+  it("одна и та же операция — один отпечаток", () => {
+    const a = parseBankCsv(csv).rows[0];
+    expect(rowHash(a)).toBe(rowHash({ ...a }));
+    expect(rowHash(a)).not.toBe(rowHash(parseBankCsv(csv).rows[2]));
+  });
+  it("суммы в чешском формате", () => {
+    expect(parseCzAmount("-1 234,50")).toBe(-1234.5);
+    expect(parseCzAmount("1.234,50")).toBe(1234.5);
+    expect(parseCzAmount("-389.00")).toBe(-389);
+    expect(parseCzAmount("12 500 Kč")).toBe(12500);
+  });
+});
