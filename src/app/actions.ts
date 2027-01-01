@@ -104,7 +104,7 @@ export async function setTheme(fd: FormData) {
 export async function signInAction(fd: FormData) {
   let err = "";
   try {
-    await auth.api.signInEmail({ body: { email: str(fd, "email"), password: str(fd, "password") }, headers: await headers() });
+    await auth.api.signInEmail({ body: { email: str(fd, "email").toLowerCase(), password: str(fd, "password") }, headers: await headers() });
   } catch (e) {
     err = /INVALID|PASSWORD|NOT_FOUND|CREDENTIAL/i.test(errorCode(e)) ? "invalid" : "generic";
   }
@@ -117,7 +117,7 @@ export async function signUpAction(fd: FormData) {
   let err = "";
   try {
     await auth.api.signUpEmail({
-      body: { name: str(fd, "name") || str(fd, "email").split("@")[0], email: str(fd, "email"), password: str(fd, "password") },
+      body: { name: str(fd, "name") || str(fd, "email").split("@")[0], email: str(fd, "email").toLowerCase(), password: str(fd, "password") },
       headers: await headers(),
     });
   } catch (e) {

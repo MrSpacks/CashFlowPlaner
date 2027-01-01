@@ -2,6 +2,7 @@ import Link from "next/link";
 import { signInAction, signInGoogleAction, signUpAction } from "@/app/actions";
 import { btnCls, btnGhostCls, inputCls, labelCls } from "@/components/ui";
 import type { Dict } from "@/i18n/dictionaries";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function AuthForm({
   mode,
@@ -46,19 +47,11 @@ export default function AuthForm({
         )}
         <div>
           <label className={labelCls} htmlFor="email">{t.email}</label>
-          <input id="email" name="email" type="email" required autoComplete="email" className={inputCls} />
+          <input id="email" name="email" type="email" required autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={inputCls} />
         </div>
         <div>
           <label className={labelCls} htmlFor="password">{t.password}</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete={isLogin ? "current-password" : "new-password"}
-            className={inputCls}
-          />
+          <PasswordInput autoComplete={isLogin ? "current-password" : "new-password"} />
           {!isLogin && <p className="mt-1 text-xs text-slate-400">{t.passwordHint}</p>}
         </div>
         <button type="submit" className={`${btnCls} w-full`}>
